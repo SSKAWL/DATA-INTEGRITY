@@ -1,0 +1,14 @@
+{
+  "name": "2048-infinite-run",
+  "displayName": "2048: Infinite Run",
+  "description": "A roguelike-inspired 2048 game with perks, curses, and meta progression",
+  "author": "Game Studio",
+  "apiVersion": "1",
+  "permissions": ["identity", "read", "create", "manage"],
+  "webView": {
+    "name": "game",
+    "title": "2048: Infinite Run",
+    "height": "tall",
+    "width": "tablet"
+  }
+}

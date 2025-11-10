@@ -1,0 +1,2841 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2048: Infinite Run</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html, body {
+        width: 100%;
+        height: 100%;
+        font-family: 'VT323', 'Courier New', monospace; /* Retro terminal font */
+        font-size: 18px; /* Увеличенный размер шрифта */
+        background-color: #050505; /* Very dark gray instead of pure black */
+        color: #A9F34D; /* Bright salad/green as per requirements */
+        overflow: hidden;
+      }
+
+      /* CRT Scanlines effect */
+      body::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none; /* Чтобы не блокировать взаимодействие */
+        background: repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 1px, /* Высота светлой части */
+          rgba(0, 0, 0, 0.1) 1px, /* Начало темной полосы */
+          rgba(0, 0, 0, 0.2) 2px /* Конец темной полосы, задает толщину линии */
+        );
+        z-index: 1000; /* Поверх всего */
+        opacity: 0.5; /* Общая прозрачность эффекта */
+      }
+
+      /* Flicker/Noise effect */
+      @keyframes flicker {
+        0% { opacity: 0.98; }
+        50% { opacity: 1.00; }
+        100% { opacity: 0.99; }
+      }
+
+      .container {
+        animation: flicker 3s infinite alternate ease-in-out; /* Применить к контейнеру игры, более плавная анимация */
+      }
+      
+      /* Apply chromatic aberration more subtly to game content */
+      .game-screen {
+        filter: url(#chromatic-aberration);
+      }
+      
+      /* Terminal scanline animation */
+      body {
+        background-image: 
+          linear-gradient(
+            rgba(169, 243, 77, 0.01) 1px, 
+            transparent 1px
+          );
+        background-size: 100% 2px;
+        animation: scanline 6s linear infinite;
+      }
+      
+      @keyframes scanline {
+        0% {
+          background-position: 0 0;
+        }
+        100% {
+          background-position: 0 100%;
+        }
+      }
+
+      .container {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        gap: 0;
+      }
+
+      /* Menu Screen */
+      .menu-screen {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #0a0a0a; /* Lighter dark gray */
+        z-index: 5000;
+        gap: 40px; /* Увеличенный размер */
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        position: relative;
+      }
+      
+      .menu-screen::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+
+      .menu-screen.hidden {
+        display: none;
+      }
+
+      .menu-title {
+        font-size: 84px; /* Увеличенный размер */
+        font-weight: bold;
+        text-shadow: none; /* No glow for terminal look */
+        letter-spacing: 4px;
+        text-align: center;
+      }
+
+      .menu-subtitle {
+        font-size: 20px; /* Увеличенный размер */
+        opacity: 0.9;
+        letter-spacing: 2px;
+      }
+
+      .menu-buttons {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        align-items: center;
+      }
+
+      .menu-button {
+        padding: 20px 40px; /* Увеличенный размер */
+        background-color: #000000; /* Black background */
+        border: 1px solid #A9F34D; /* Bright green border */
+        color: #A9F34D; /* Bright green text */
+        cursor: pointer;
+        font-family: 'VT323', 'Courier New', monospace; /* Retro terminal font */
+        font-size: 20px; /* Увеличенный размер */
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        transition: all 0.3s;
+        border-radius: 0; /* No rounded corners */
+        min-width: 350px; /* Увеличенный размер */
+        text-align: center;
+        position: relative;
+        overflow: visible; /* Allow for character-based borders */
+      }
+      
+      .menu-button::before {
+        content: "[";
+        position: absolute;
+        left: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      
+      .menu-button::after {
+        content: "]";
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+
+      .menu-button:hover {
+        background-color: #111111; /* Dark gray background on hover */
+        box-shadow: 0 0 15px rgba(169, 243, 77, 0.3);
+        transform: scale(1.02); /* Subtle scale instead of large scale */
+      }
+
+      .menu-button.secondary {
+        border-color: #4a5a4a;
+        color: #A9F34D; /* Keep bright green for visibility */
+        min-width: 200px;
+        padding: 12px 24px;
+        font-size: 14px;
+      }
+
+      .menu-button.secondary:hover {
+        border-color: #A9F34D;
+        color: #A9F34D;
+        box-shadow: 0 0 12px rgba(169, 243, 77, 0.3);
+      }
+
+      .menu-info {
+        text-align: center;
+        opacity: 0.8;
+        font-size: 12px;
+        letter-spacing: 1px;
+      }
+
+      /* Game Screen */
+      .game-screen {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: clamp(10px, 2.5vw, 30px); /* Адаптивный отступ */
+        gap: clamp(15px, 3vw, 30px); /* Адаптивный зазор */
+        background-color: #000000; /* Black background */
+        transform: perspective(1000px) rotateX(1deg) rotateY(-1deg) scale(1.02);
+        border-radius: 5px; /* Немного скруглить углы, как у ЭЛТ */
+      }
+
+      .game-screen.hidden {
+        display: none;
+      }
+
+      /* Header */
+      .header {
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        padding: 12px 16px;
+        background-color: #0a0a0a; /* Lighter dark gray */
+        border-radius: 0; /* No rounded corners */
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 40px;
+        position: relative;
+      }
+      
+      .header::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+
+      .header h1 {
+        font-family: 'Press Start 2P', 'VT323', 'Courier New', monospace; /* Retro gaming font */
+        font-size: 20px; /* Увеличенный размер */
+        font-weight: 400;
+        text-shadow: none; /* No glow for terminal look */
+        letter-spacing: 2px;
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      .header-info {
+        display: flex;
+        justify-content: center;
+        margin: 0;
+        font-size: 11px;
+        gap: 40px;
+      }
+
+      .header-item {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      .header-label {
+        opacity: 0.8;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-size: 9px;
+      }
+
+      .header-value {
+        font-size: 16px; /* Увеличенный размер */
+        font-weight: bold;
+      }
+
+      /* Main game area */
+      .game-area {
+        flex: 1;
+        display: flex;
+        gap: 20px;
+        justify-content: center;
+        align-items: center;
+      }
+
+      /* Grid */
+      .grid-container {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-template-rows: repeat(4, 1fr);
+        gap: clamp(6px, 1.2vw, 14px); /* Адаптивный зазор */
+        padding: clamp(10px, 2vw, 24px); /* Адаптивный отступ */
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        background-color: #0a0a0a; /* Lighter dark gray */
+        border-radius: 0; /* No rounded corners */
+        position: relative;
+        width: clamp(300px, 50vw, 600px); /* Адаптивный размер */
+        height: clamp(300px, 50vw, 600px); /* Адаптивный размер */
+        max-width: 100%;
+        max-height: 50vh;
+      }
+      
+      .grid::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+
+      .grid.size-5 {
+        grid-template-columns: repeat(5, 1fr);
+        grid-template-rows: repeat(5, 1fr);
+        width: clamp(350px, 55vw, 700px); /* Адаптивный размер */
+        height: clamp(350px, 55vw, 700px); /* Адаптивный размер */
+        max-width: 100%;
+        max-height: 50vh;
+      }
+      
+      .grid.size-6 {
+        grid-template-columns: repeat(6, 1fr);
+        grid-template-rows: repeat(6, 1fr);
+        width: clamp(400px, 60vw, 800px); /* Увеличенный адаптивный размер */
+        height: clamp(400px, 60vw, 800px); /* Увеличенный адаптивный размер */
+        max-width: 100%;
+        max-height: 50vh;
+      }
+      
+      .grid.size-8 {
+        grid-template-columns: repeat(8, 1fr);
+        grid-template-rows: repeat(8, 1fr);
+        width: clamp(450px, 65vw, 900px); /* Увеличенный адаптивный размер */
+        height: clamp(450px, 65vw, 900px); /* Увеличенный адаптивный размер */
+        max-width: 100%;
+        max-height: 50vh;
+      }
+
+      .grid-cell {
+        background-color: #222222; /* Slightly brighter dark gray */
+        border: 1px solid #3a4a3a;
+        border-radius: 0; /* No rounded corners for terminal look */
+        position: relative;
+      }
+
+      .tile {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #080808; /* Slightly brighter background */
+        border: clamp(1px, 0.2vw, 3px) solid #A9F34D; /* Адаптивная толщина контура */
+        font-family: 'IBM Plex Mono', 'Courier New', monospace; /* Monospace for consistent character width */
+        font-weight: bold;
+        cursor: grab;
+        transition: all 0.15s ease-out, filter 0.1s ease-out, opacity 0.1s ease-out;
+        border-radius: 0; /* No rounded corners for terminal look */
+        font-size: clamp(16px, 3vw, 36px); /* Адаптивный размер шрифта */
+        text-shadow: 0 0 clamp(5px, 1vw, 12px) rgba(169, 243, 77, 0.8); /* Адаптивный эффект свечения */
+        box-shadow: none; /* No 3D effect for terminal look */
+      }
+
+      .tile.new {
+        animation: spawn-terminal 0.1s ease-out;
+      }
+
+      .tile.merged {
+        animation: merge-terminal 0.1s ease-out;
+      }
+
+      .tile.high-value {
+        animation: terminal-glitcho 1s infinite;
+        text-shadow: 0 0 12px rgba(169, 243, 77, 0.9);
+        border: 1px solid #A9F34D;
+        box-shadow: 0 0 12px rgba(169, 243, 77, 0.4);
+      }
+
+      .tile.locked {
+        opacity: 0.6;
+        border-style: solid;
+      }
+
+      /* Glitch effect for tile merging */
+      .glitch-effect {
+        animation: glitch-anim 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+      }
+
+      @keyframes glitch-anim {
+        0% {
+          transform: translate(0);
+          filter: hue-rotate(0deg);
+        }
+        20% {
+          transform: translate(-2px, 2px);
+          filter: hue-rotate(5deg);
+        }
+        40% {
+          transform: translate(-2px, -2px);
+          filter: hue-rotate(10deg);
+        }
+        60% {
+          transform: translate(2px, 2px);
+          filter: hue-rotate(15deg);
+        }
+        80% {
+          transform: translate(2px, -2px);
+          filter: hue-rotate(20deg);
+        }
+        100% {
+          transform: translate(0);
+          filter: hue-rotate(0deg);
+        }
+      }
+
+      @keyframes spawn-terminal {
+        from {
+          opacity: 0;
+          transform: scale(0.8);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes merge-terminal {
+        0% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.1);
+        }
+        100% {
+          transform: scale(1);
+        }
+      }
+
+      @keyframes terminal-glitcho {
+        0%, 100% {
+          text-shadow: 0 0 10px rgba(169, 243, 77, 0.7);
+          transform: translate(0);
+        }
+        25% {
+          text-shadow: 0 0 5px rgba(169, 243, 77, 0.4);
+          transform: translate(-1px, 0);
+        }
+        50% {
+          text-shadow: 0 0 15px rgba(169, 243, 77, 0.9);
+          transform: translate(1px, 0);
+        }
+        75% {
+          text-shadow: 0 0 5px rgba(169, 243, 77, 0.4);
+          transform: translate(0, -1px);
+        }
+      }
+      
+      @keyframes spawn-terminal {
+        0% {
+          opacity: 0;
+          transform: scale(0.8);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.1);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes merge-terminal {
+        0% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.2);
+          background-color: #A9F34D;
+          color: #000;
+        }
+        100% {
+          transform: scale(1);
+          background-color: inherit;
+          color: inherit;
+        }
+      }
+
+      /* Ghosting effect for moving tiles */
+      .tile.moving {
+        filter: blur(1px);
+        opacity: 0.8;
+        transition: filter 0.1s ease-out, opacity 0.1s ease-out;
+      }
+
+      /* Плитки в стиле терминала с разными цветами для значений >4 */
+      .tile {
+        background-color: #000000; /* Чистый черный */
+        color: #A9F34D; /* Ярко-зеленый текст */
+        border: 2px solid #A9F34D; /* Ярко-зеленый контур */
+      }
+      
+      .tile-2 {
+        background-color: #000000; /* Чистый черный */
+        color: #A9F34D; /* Ярко-зеленый текст */
+        border: 2px solid #A9F34D; /* Ярко-зеленый контур */
+      }
+
+      .tile-4 {
+        background-color: #000000; /* Чистый черный */
+        color: #A9F34D; /* Ярко-зеленый текст */
+        border: 2px solid #A9F34D; /* Ярко-зеленый контур */
+      }
+
+      .tile-8 {
+        background-color: #0a1f0a; /* Темно-зеленый */
+        color: #b9f85d; /* Светло-зеленый текст */
+        border: 2px solid #2ae84d; /* Ярко-зеленый контур */
+      }
+
+      .tile-16 {
+        background-color: #0a1f0a; /* Темно-зеленый */
+        color: #b9f85d; /* Светло-зеленый текст */
+        border: 2px solid #2ae84d; /* Ярко-зеленый контур */
+      }
+
+      .tile-32 {
+        background-color: #1f1a0a; /* Темно-оливковый */
+        color: #f8e85d; /* Желтый текст */
+        border: 2px solid #e8d82a; /* Желтый контур */
+      }
+
+      .tile-64 {
+        background-color: #1f1a0a; /* Темно-оливковый */
+        color: #f8e85d; /* Желтый текст */
+        border: 2px solid #e8d82a; /* Желтый контур */
+      }
+
+      .tile-128 {
+        background-color: #1f0a0a; /* Темно-красный */
+        color: #f85d5d; /* Светло-красный текст */
+        border: 2px solid #e82a2a; /* Красный контур */
+      }
+
+      .tile-256 {
+        background-color: #1f0a0a; /* Темно-красный */
+        color: #f85d5d; /* Светло-красный текст */
+        border: 2px solid #e82a2a; /* Красный контур */
+      }
+
+      .tile-512 {
+        background-color: #1f0a1a; /* Темно-пурпурный */
+        color: #f85da8; /* Розовый текст */
+        border: 2px solid #e82aa8; /* Розовый контур */
+      }
+
+      .tile-1024 {
+        background-color: #1f0a1a; /* Темно-пурпурный */
+        color: #f85da8; /* Розовый текст */
+        border: 2px solid #e82aa8; /* Розовый контур */
+      }
+
+      .tile-2048 {
+        background-color: #1a1a1a; /* Темно-серый */
+        color: #f0f0f0; /* Белый текст */
+        border: 2px solid #d0d0d0; /* Светло-серый контур */
+      }
+
+      .tile-4096,
+      .tile-8192,
+      .tile-16384 {
+        background-color: #1a1a1a; /* Темно-серый */
+        color: #ffffff; /* Белый текст */
+        border: 2px solid #ffffff; /* Белый контур */
+        animation: terminal-glitcho 0.3s infinite;
+      }
+      
+      /* Blinking cursor effect */
+      .blink {
+        display: inline-block;
+        width: 8px;
+        height: 1.2em;
+        background-color: #A9F34D;
+        margin-left: 4px;
+        vertical-align: middle;
+        animation: blink 1s infinite;
+      }
+      
+      .cursor {
+        display: inline-block;
+        width: 8px;
+        height: 1.2em;
+        background-color: #A9F34D;
+        margin-left: 4px;
+        vertical-align: middle;
+        animation: blink 1s infinite;
+      }
+      
+      .terminal-cursor {
+        display: inline-block;
+        width: 6px;
+        height: 1.1em;
+        background-color: #A9F34D;
+        margin-left: 2px;
+        vertical-align: middle;
+        animation: blink 0.8s infinite;
+      }
+      
+      @keyframes blink {
+        0%, 100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0;
+        }
+      }
+
+      /* Command line output at the bottom of the screen */
+      .command-line-output {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        font-family: "Courier New", monospace; /* Или другой консольный шрифт */
+        color: #A9F34D; /* Bright green text */
+        background-color: rgba(0, 0, 0, 0.85); /* Semi-transparent black background */
+        padding: 12px 16px; /* Увеличенный размер */
+        height: 80px; /* Увеличенный размер */
+        overflow-y: auto; /* Scroll for old messages */
+        z-index: 100; /* Above most elements but below overlays */
+        border-top: 1px solid #A9F34D; /* Terminal-style border at top */
+        font-size: 14px; /* Увеличенный размер */
+        line-height: 1.5; /* Увеличенный интерлиньяж */
+      }
+
+      .command-line-output .log-entry {
+        margin: 2px 0;
+        opacity: 0.9;
+      }
+
+      /* Typing animation for new messages */
+      @keyframes typing {
+        from { width: 0 }
+        to { width: 100% }
+      }
+
+      @keyframes blink-caret {
+        50% { border-color: transparent }
+      }
+
+      .typing-text {
+        overflow: hidden; /* Hides text until animation */
+        border-right: .15em solid #A9F34D; /* Terminal cursor */
+        white-space: nowrap; /* Prevents text wrapping */
+        letter-spacing: .05em; /* Spacing between letters */
+        animation:
+            typing 0.5s steps(40, end),
+            blink-caret 0.75s step-end infinite;
+      }
+
+      /* Sidebars */
+      .game-area {
+        flex: 1;
+        display: flex;
+        gap: clamp(10px, 2vw, 24px);
+        justify-content: center;
+        align-items: flex-start;
+      }
+      
+      .left-sidebar {
+        width: clamp(180px, 15vw, 240px);
+        display: flex;
+        flex-direction: column;
+        gap: clamp(8px, 1.5vw, 16px);
+        min-width: 150px;
+      }
+
+      .sidebar {
+        width: clamp(200px, 18vw, 320px);
+        display: flex;
+        flex-direction: column;
+        gap: clamp(8px, 1.5vw, 16px);
+        min-width: 180px;
+      }
+
+      .panel {
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        padding: 18px; /* Увеличенный размер */
+        background-color: #0a0a0a; /* Lighter dark gray */
+        border-radius: 0; /* No rounded corners */
+        position: relative;
+        min-height: 80px; /* Увеличенный размер */
+      }
+      
+      .panel::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+      
+
+
+      .panel-title {
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        font-size: 13px; /* Увеличенный размер */
+        margin-bottom: 12px; /* Увеличенный отступ */
+        opacity: 0.9;
+        border-bottom: 1px solid #A9F34D;
+        padding-bottom: 8px; /* Увеличенный отступ */
+      }
+      
+      .system-log-content,
+      .system-info-content,
+      .license-content,
+      .status-content,
+      .traffic-content {
+        font-size: 11px;
+        line-height: 1.4;
+        padding: 0 5px;
+      }
+      
+      .log-line,
+      .info-line {
+        margin-bottom: 5px;
+        opacity: 0.8;
+      }
+      
+      .game-status-content {
+        font-size: 13px; /* Увеличенный размер */
+        line-height: 1.6; /* Увеличенный интерлиньяж */
+        padding: 0 8px; /* Увеличенный отступ */
+      }
+      
+      .status-line {
+        margin-bottom: 5px;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .perks-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .perk-item {
+        padding: 8px 10px;
+        background-color: #000000; /* Black background */
+        border: 1px solid #4a5a4a; /* Dark gray border */
+        border-radius: 0; /* No rounded corners */
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .perk-item:hover {
+        background-color: #111111; /* Dark gray background on hover */
+        border-color: #A9F34D;
+        box-shadow: 0 0 8px rgba(169, 243, 77, 0.2);
+      }
+
+      .perk-item.disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .perk-name {
+        font-weight: bold;
+        display: block;
+        margin-bottom: 2px;
+      }
+
+      .perk-charges {
+        font-size: 11px;
+        opacity: 0.8;
+      }
+
+      /* Curses */
+      .curses-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .curse-item {
+        padding: 8px 10px;
+        background-color: #000000; /* Black background */
+        border: 1px solid #6a3a3a; /* Dark red border for curses */
+        border-radius: 0; /* No rounded corners */
+        font-size: 12px;
+      }
+
+      .curse-duration {
+        font-size: 11px;
+        opacity: 0.8;
+        display: block;
+        margin-top: 2px;
+      }
+
+      /* Controls */
+      .controls {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .btn {
+        padding: 14px 16px; /* Увеличенный размер */
+        background-color: #0a0a0a; /* Lighter dark gray */
+        border: 1px solid #A9F34D; /* Bright green border */
+        color: #A9F34D; /* Bright green text */
+        cursor: pointer;
+        font-family: "Courier New", monospace;
+        font-size: 14px; /* Увеличенный размер */
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        transition: all 0.2s;
+        border-radius: 0; /* No rounded corners */
+        position: relative;
+        overflow: visible; /* Allow for character-based borders */
+      }
+      
+      .btn::before {
+        content: "[";
+        position: absolute;
+        left: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      
+      .btn::after {
+        content: "]";
+        position: absolute;
+        right: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+
+      .btn:hover:not(:disabled) {
+        background-color: #111111; /* Dark gray background on hover */
+        box-shadow: 0 0 10px rgba(169, 243, 77, 0.3);
+      }
+
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .btn.danger {
+        border-color: #A9F34D; /* Keep terminal color scheme */
+        color: #A9F34D; /* Keep terminal color scheme */
+        position: relative;
+      }
+
+      .btn.danger:hover:not(:disabled) {
+        box-shadow: 0 0 10px rgba(169, 243, 77, 0.3);
+      }
+
+      /* Game Over screen */
+      .overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(10, 10, 10, 0.95); /* Lighter dark gray */
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        position: relative;
+      }
+
+      .overlay.active {
+        display: flex;
+      }
+
+      .overlay-content {
+        text-align: center;
+        border: none; /* Using pseudo-elements for terminal-style borders */
+        padding: 32px;
+        background-color: #0a0a0a; /* Lighter dark gray */
+        border-radius: 0; /* No rounded corners */
+        max-width: 400px;
+        position: relative;
+      }
+      
+      .overlay::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+      
+      .overlay-content::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+
+      .overlay-content h2 {
+        font-size: 28px;
+        margin-bottom: 16px;
+        text-shadow: none; /* No glow for terminal look */
+      }
+
+      .overlay-content p {
+        margin-bottom: 8px;
+        opacity: 0.9;
+      }
+
+      .overlay-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      .overlay-buttons button {
+        flex: 1;
+      }
+
+      .terminal-startup {
+        margin-bottom: 20px;
+      }
+      
+      .terminal-text {
+        color: #A9F34D;
+        font-family: "Courier New", monospace;
+        font-size: 14px;
+        line-height: 1.4;
+        text-align: left;
+        margin: 0 auto;
+        opacity: 1;
+        white-space: pre;
+        animation: terminal-flicker 3s infinite;
+      }
+      
+      @keyframes terminal-flicker {
+        0%, 100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.99;
+        }
+      }
+
+      /* Responsive */
+      @media (max-width: 900px) {
+        .game-area {
+          flex-direction: column;
+        }
+
+        .sidebar {
+          width: 100%;
+          max-height: 200px;
+        }
+
+        .grid {
+          min-height: 250px;
+        }
+      }
+      
+      /* Адаптивный дизайн для маленьких экранов */
+      @media (max-width: 1100px) {
+        .game-area {
+          flex-direction: column;
+          align-items: center;
+        }
+        
+        .left-sidebar,
+        .sidebar {
+          width: 100%;
+          max-width: 580px;
+        }
+        
+        .grid {
+          width: clamp(280px, 80vw, 500px) !important;
+          height: clamp(280px, 80vw, 500px) !important;
+        }
+      }
+      
+      @media (max-width: 768px) {
+        html, body {
+          font-size: 14px; /* Уменьшаем общий размер шрифта */
+        }
+        
+        .grid {
+          width: clamp(250px, 85vw, 400px) !important;
+          height: clamp(250px, 85vw, 400px) !important;
+        }
+        
+        .game-screen {
+          padding: clamp(8px, 2vw, 18px);
+          gap: clamp(10px, 2.5vw, 20px);
+        }
+        
+        .left-sidebar,
+        .sidebar {
+          width: 100%;
+          max-width: 400px;
+        }
+      }
+      
+      @media (max-width: 480px) {
+        html, body {
+          font-size: 12px; /* Еще уменьшаем размер шрифта */
+        }
+        
+        .grid {
+          width: 95vw !important;
+          height: 95vw !important;
+          max-width: 350px;
+          max-height: 350px;
+        }
+        
+        .tile {
+          font-size: clamp(12px, 4vw, 20px); /* Уменьшаем размер шрифта плитки */
+        }
+      }
+      
+      /* Mode Selection Modal */
+      .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(10, 10, 10, 0.95);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        border: none;
+        position: relative;
+      }
+      
+      .modal-overlay.hidden {
+        display: none;
+      }
+      
+      .modal-overlay::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+      
+      .modal-content {
+        border: none;
+        padding: 32px;
+        background-color: #0a0a0a;
+        border-radius: 0;
+        max-width: 600px;
+        width: 90%;
+        position: relative;
+      }
+      
+      .modal-content::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border: 1px solid #A9F34D;
+        pointer-events: none;
+        border-radius: 0;
+      }
+      
+      .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      
+      .modal-header h2 {
+        font-size: 20px;
+        margin: 0;
+        text-shadow: none;
+      }
+      
+      .modal-body {
+        max-height: 70vh;
+        overflow-y: auto;
+      }
+      
+      .mode-option {
+        margin-bottom: 15px;
+      }
+      
+      .mode-select-btn {
+        width: 100%;
+        margin-top: 10px;
+        padding: 12px;
+        font-size: 14px;
+      }
+    </style>
+    
+    <!-- Chromatic Aberration SVG Filter -->
+    <svg style="display: none;">
+      <filter id="chromatic-aberration">
+        <feMorphology in="SourceGraphic" result="morphed" operator="dilate" radius="0.2"/>
+        <feColorMatrix in="morphed" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redChannel"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenChannel"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueChannel"/>
+
+        <feOffset in="redChannel" dx="-0.5" dy="-0.5" result="redOffset"/>
+        <feOffset in="blueChannel" dx="0.5" dy="0.5" result="blueOffset"/>
+
+        <feBlend in="redOffset" in2="greenChannel" mode="screen" result="blendedRedGreen"/>
+        <feBlend in="blendedRedGreen" in2="blueOffset" mode="screen"/>
+      </filter>
+    </svg>
+  </head>
+  <body>
+    <div class="container">
+      <!-- Main Menu Screen -->
+      <div class="menu-screen" id="menu-screen">
+        <div class="terminal-startup">
+          <pre class="terminal-text">2048 TERMINAL EDITION v1.0
+========================
+INITIALIZING SYSTEM...
+LOADING GAME DATA...
+SYSTEM READY
+<span class="terminal-cursor"></span></pre>
+        </div>
+        <div class="menu-title">2048</div>
+        <div class="menu-subtitle">TERMINAL EDITION</div>
+        <div class="menu-buttons">
+          <button class="menu-button" id="btn-start-game">[START GAME]</button>
+          <button class="menu-button secondary" id="btn-select-mode">[SELECT MODE]</button>
+          <button class="menu-button secondary" id="btn-stats">[BEST SCORE: <span id="best-score">0</span>]</button>
+        </div>
+        <div class="menu-info">
+          [INPUT MODE: ARROW KEYS]<br />
+          [OBJECTIVE: REACH 2048]
+        </div>
+      </div>
+
+      <!-- Game Screen -->
+      <div class="game-screen hidden" id="game-screen">
+        <!-- Header -->
+        <div class="header">
+        <h1>[2048: INFINITE RUN]</h1>
+        <div class="header-info">
+          <div class="header-item">
+            <span class="header-label">[SCORE]</span>
+            <span class="header-value" id="score">0</span>
+          </div>
+          <div class="header-item">
+            <span class="header-label">[HIGHEST]</span>
+            <span class="header-value" id="highest">0</span>
+          </div>
+          <div class="header-item">
+            <span class="header-label">[MOVES]</span>
+            <span class="header-value" id="moves">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Game Area -->
+      <div class="game-area">
+        <!-- Left Sidebar with System Log and Traffic Analyzer -->
+        <div class="left-sidebar">
+          <!-- Pseudo-Boot Log Panel -->
+          <div class="panel">
+            <div class="panel-title">[INIT]</div>
+            <div class="system-log-content">
+              <div class="log-line">LOAD: TILE.DAT [OK]</div>
+              <div class="log-line">INIT: KEYBOARD.HND [OK]</div>
+              <div class="log-line">CONFIG: DISPLAY 80x25 [OK]</div>
+            </div>
+          </div>
+
+          <!-- System Info Panel -->
+          <div class="panel">
+            <div class="panel-title">[SYS INFO]</div>
+            <div class="system-info-content">
+              <div class="info-line">CPU: Z80 REV. 3.1</div>
+              <div class="info-line">MEM: 64KB FREE</div>
+              <div class="info-line">OS: DOSSHELL v. 1.9</div>
+            </div>
+          </div>
+
+          <!-- License Panel -->
+          <div class="panel">
+            <div class="panel-title">[LICENSE]</div>
+            <div class="license-content">
+              <div class="info-line">LICENSED TO: USER</div>
+              <div class="info-line">COPYRIGHT (C) 2024</div>
+            </div>
+          </div>
+
+          <!-- Status Panel -->
+          <div class="panel">
+            <div class="panel-title">[STATUS]</div>
+            <div class="status-content">
+              <div class="info-line">STATE: ACTIVE</div>
+              <div class="info-line">MODE: GAME</div>
+              <div class="info-line">CHK: <span id="checksum">0x4A8F</span></div>
+            </div>
+          </div>
+
+          <!-- Traffic Analyzer Panel -->
+          <div class="panel">
+            <div class="panel-title">[TRAFFIC]</div>
+            <div class="traffic-content">
+              <div class="info-line">CONN: UPLINK READY</div>
+              <div class="info-line">LATENCY: 5ms</div>
+              <div class="info-line">IP: 192.168.1.1</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid -->
+        <div class="grid-container">
+          <div class="grid" id="grid"></div>
+          <div style="font-size: 11px; opacity: 0.9">
+            [DRAG TILES] • [USE ARROW KEYS]
+          </div>
+        </div>
+
+        <!-- Right Sidebar -->
+        <div class="sidebar">
+          <!-- Game Status -->
+          <div class="panel">
+            <div class="panel-title">[GAME STATUS]</div>
+            <div class="game-status-content">
+              <div class="status-line">STATUS: <span id="game-status">ACTIVE</span></div>
+              <div class="status-line">TILES: <span id="tile-count">0</span></div>
+              <div class="status-line">EMPTY: <span id="empty-count">0</span></div>
+            </div>
+          </div>
+
+          <!-- Game Info -->
+          <div class="panel">
+            <div class="panel-title">[INSTRUCTIONS]</div>
+            <div style="font-size: 14px; line-height: 1.7; opacity: 0.9;"> /* Увеличенный размер */
+              <div>• Combine tiles with same numbers</div>
+              <div>• Reach the 2048 tile to win</div>
+              <div>• Use arrow keys to move</div>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="panel">
+            <div class="controls">
+              <button class="btn" id="btn-new-game">[NEW GAME]</button>
+              <button class="btn" id="btn-undo" style="display: none;">[UNDO]</button>
+              <button class="btn" id="btn-menu">[MAIN MENU]</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div class="overlay" id="overlay">
+      <div class="overlay-content">
+        <h2 id="overlay-title">[GAME MESSAGE]</h2>
+        <p>FINAL SCORE: <span id="overlay-score">0</span></p>
+        <p id="terminal-message">PROCESSING RUN DATA...</p>
+        <div class="overlay-buttons">
+          <button class="btn" id="btn-overlay-new">[NEW GAME]</button>
+          <button class="btn" id="btn-overlay-menu">[MAIN MENU]</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      // Import game logic (in a real project, use bundler)
+      // For now, we'll implement the UI logic here
+
+      // ========================================================================
+      // GAME STATE MANAGEMENT
+      // ========================================================================
+
+      let gameState = {
+        grid: null,
+        playerProfile: {
+          bestScore: 0,
+        },
+        currentMode: 'classic', // Current game mode
+        currentModeSettings: null, // Current mode settings
+        history: [],
+        
+        // Time Attack mode specific properties
+        timeAttackActive: false,
+        timeLeft: 0, // Time left in seconds
+        timeBonus: 0, // Additional bonus seconds
+        dynamicDifficulty: {
+          turboMode: false,
+          overloadMode: false,
+          glitchChanceMode: false
+        },
+        timeAttackInterval: null, // Timer interval reference
+        highestTileAchieved: 0, // Track highest tile for reporting
+        uptime: 0 // Total game time for reporting
+      };
+
+      let tileIdCounter = 0;
+
+      function createNewGrid(size = 4) {
+        const grid = {
+          size,
+          tiles: [],
+          score: 0,
+          highestTile: 0,
+          isGameOver: false,
+        };
+
+        spawnNewTile(grid);
+        spawnNewTile(grid);
+
+        return grid;
+      }
+
+      function getEmptyPositions(grid) {
+        if (!grid || !grid.tiles) return [];
+        
+        const occupied = new Set(grid.tiles.map((t) => `${t.x},${t.y}`));
+        const empty = [];
+
+        for (let x = 0; x < grid.size; x++) {
+          for (let y = 0; y < grid.size; y++) {
+            if (!occupied.has(`${x},${y}`)) {
+              empty.push({ x, y });
+            }
+          }
+        }
+
+        return empty;
+      }
+
+      function spawnNewTile(grid, value = null) {
+        // Don't spawn if game is already over
+        if (grid.isGameOver || grid.isWon) {
+          return false;
+        }
+        
+        const emptyPositions = getEmptyPositions(grid);
+
+        if (emptyPositions.length === 0) {
+          // No empty positions - check if any moves are still possible
+          if (!hasMoveAvailable(grid)) {
+            grid.isGameOver = true;
+          }
+          return false; // No place to spawn
+        }
+
+        const randomPos =
+          emptyPositions[Math.floor(Math.random() * emptyPositions.length)];
+
+        // Classic 2048: 90% chance for 2, 10% chance for 4
+        const tileValue = value || (Math.random() < 0.9 ? 2 : 4);
+
+        // Validate position is within bounds
+        if (randomPos.x < 0 || randomPos.x >= grid.size || 
+            randomPos.y < 0 || randomPos.y >= grid.size) {
+          return false;
+        }
+
+        const newTile = {
+          id: tileIdCounter++,
+          value: tileValue,
+          x: randomPos.x,
+          y: randomPos.y,
+          isNew: true,
+          isMerged: false,
+        };
+
+        grid.tiles.push(newTile);
+        return true; // Successfully spawned
+      }
+
+      function hasMoveAvailable(grid) {
+        if (!grid || !grid.tiles) return false;
+        
+        // If there are empty positions, a move is always possible
+        if (getEmptyPositions(grid).length > 0) return true;
+
+        // Check all adjacent positions for possible merges
+        for (let x = 0; x < grid.size; x++) {
+          for (let y = 0; y < grid.size; y++) {
+            const currentTile = grid.tiles.find(t => t.x === x && t.y === y);
+            if (!currentTile) continue;
+
+            // Check all 4 directions (right, down, left, up)
+            // Right
+            if (x < grid.size - 1) {
+              const rightTile = grid.tiles.find(t => t.x === x + 1 && t.y === y);
+              if (rightTile && rightTile.value === currentTile.value) {
+                return true;
+              }
+            }
+            // Down
+            if (y < grid.size - 1) {
+              const downTile = grid.tiles.find(t => t.x === x && t.y === y + 1);
+              if (downTile && downTile.value === currentTile.value) {
+                return true;
+              }
+            }
+            // Left
+            if (x > 0) {
+              const leftTile = grid.tiles.find(t => t.x === x - 1 && t.y === y);
+              if (leftTile && leftTile.value === currentTile.value) {
+                return true;
+              }
+            }
+            // Up
+            if (y > 0) {
+              const upTile = grid.tiles.find(t => t.x === x && t.y === y - 1);
+              if (upTile && upTile.value === currentTile.value) {
+                return true;
+              }
+            }
+          }
+        }
+
+        return false;
+      }
+
+      function move(grid, direction) {
+        // Create a deep copy of the original grid state to compare later
+        const originalGridState = {
+          tiles: grid.tiles.map(tile => ({...tile})),
+          score: grid.score,
+          highestTile: grid.highestTile
+        };
+
+        // Clear isMerged flag for new move
+        grid.tiles.forEach((t) => (t.isMerged = false));
+
+        // Process based on direction
+        if (direction === "LEFT") {
+          for (let y = 0; y < grid.size; y++) {
+            processLine(grid, y, "horizontal", "LEFT");
+          }
+        } else if (direction === "RIGHT") {
+          for (let y = 0; y < grid.size; y++) {
+            processLine(grid, y, "horizontal", "RIGHT");
+          }
+        } else if (direction === "UP") {
+          for (let x = 0; x < grid.size; x++) {
+            processLine(grid, x, "vertical", "UP");
+          }
+        } else if (direction === "DOWN") {
+          for (let x = 0; x < grid.size; x++) {
+            processLine(grid, x, "vertical", "DOWN");
+          }
+        }
+
+        // Check if the grid state has changed (tiles moved or merged)
+        const hasChanged = !(
+          originalGridState.tiles.length === grid.tiles.length &&
+          originalGridState.score === grid.score &&
+          originalGridState.highestTile === grid.highestTile &&
+          originalGridState.tiles.every(origTile => {
+            const newTile = grid.tiles.find(t => t.id === origTile.id);
+            return newTile && origTile.x === newTile.x && origTile.y === newTile.y && origTile.value === newTile.value;
+          })
+        );
+
+        if (hasChanged) {
+          // Save state for undo functionality before spawning new tile
+          gameState.history.push(JSON.parse(JSON.stringify(grid)));
+          if (gameState.history.length > 5) { // Keep only last 5 states
+            gameState.history.shift();
+          }
+          
+          // Only spawn new tile if the move actually changed the board
+          spawnNewTile(grid);
+          
+          // Check for win condition (tile with value 2048) - only in classic mode
+          if (gameState.currentMode !== 'classic-infinite' && gameState.currentMode !== 'time-attack' && gameState.currentMode !== 'endless') {
+            const hasWon = grid.tiles.some(tile => tile.value === 2048);
+            if (hasWon && !grid.isWon) {
+              grid.isWon = true;
+              showWin();
+            }
+          }
+        } else {
+          // If no move was made, restore the original state completely
+          grid.tiles.length = 0;
+          originalGridState.tiles.forEach(tile => {
+            grid.tiles.push({...tile});
+          });
+          grid.score = originalGridState.score;
+          grid.highestTile = originalGridState.highestTile;
+        }
+        
+        // Check if game is over (no moves left) after the move
+        if (hasChanged && !grid.isWon && !grid.isGameOver) {
+          if (!hasMoveAvailable(grid)) {
+            grid.isGameOver = true;
+            setTimeout(showGameOver, 200);
+          }
+        }
+
+        return hasChanged;
+      }
+
+      function processLine(grid, index, type, direction) {
+        if (!grid || !grid.tiles) return;
+        
+        // Get all tiles in this line
+        let line;
+        if (type === "horizontal") {
+          line = grid.tiles.filter((t) => t.y === index);
+        } else {
+          line = grid.tiles.filter((t) => t.x === index);
+        }
+
+        if (line.length === 0) return;
+
+        // STAGE 1: COMPRESSION (Этап 1: Сжатие)
+        // Сдвинуть все плитки в направлении движения, убрать пустоты
+        let compressed = [];
+        if (direction === "LEFT" || direction === "UP") {
+          // Сортируем по возрастанию позиции
+          compressed = [...line].sort(
+            type === "horizontal"
+              ? (a, b) => a.x - b.x
+              : (a, b) => a.y - b.y
+          );
+        } else {
+          // Сортируем по убыванию позиции (RIGHT, DOWN)
+          compressed = [...line].sort(
+            type === "horizontal"
+              ? (a, b) => b.x - a.x
+              : (a, b) => b.y - a.y
+          );
+        }
+
+        // STAGE 2: MERGING (Этап 2: Слияние)
+        let merged = [];
+        for (let i = 0; i < compressed.length; i++) {
+          if (
+            merged.length > 0 &&
+            merged[merged.length - 1].value === compressed[i].value &&
+            !merged[merged.length - 1].isMerged
+          ) {
+            // Merge with last tile
+            merged[merged.length - 1].value *= 2;
+            merged[merged.length - 1].isMerged = true;
+            if (gameState.grid) {
+              gameState.grid.score += merged[merged.length - 1].value;
+              gameState.grid.highestTile = Math.max(
+                gameState.grid.highestTile,
+                merged[merged.length - 1].value
+              );
+            }
+          } else {
+            merged.push(compressed[i]);
+          }
+        }
+
+        // STAGE 3: RE-COMPRESSION (Этап 3: Повторное сжатие после слияния)
+        // Отремонтировать пустоты, которые могли образоваться после слияния
+        let finalLine = [...merged];
+
+        // Переставить плитки в правильные позиции
+        for (let i = 0; i < finalLine.length; i++) {
+          if (type === "horizontal") {
+            if (direction === "LEFT") {
+              finalLine[i].x = i;
+            } else if (direction === "RIGHT") {
+              finalLine[i].x = grid.size - 1 - i;
+            }
+          } else {
+            if (direction === "UP") {
+              finalLine[i].y = i;
+            } else if (direction === "DOWN") {
+              finalLine[i].y = grid.size - 1 - i;
+            }
+          }
+          finalLine[i].isNew = false;
+        }
+
+        // Remove old tiles from this line and add repositioned ones
+        if (type === "horizontal") {
+          grid.tiles = grid.tiles.filter((t) => t.y !== index);
+        } else {
+          grid.tiles = grid.tiles.filter((t) => t.x !== index);
+        }
+        grid.tiles.push(...finalLine);
+      }
+
+      // ========================================================================
+      // UI RENDERING
+      // ========================================================================
+
+      function renderGrid() {
+        if (!gameState.grid || !gameState.grid.tiles) return;
+        
+        const gridEl = document.getElementById("grid");
+        if (!gridEl) return;
+        
+        // Обновляем классы сетки в зависимости от размера
+        gridEl.className = "grid";
+        if (gameState.grid.size > 4) {
+          gridEl.classList.add(`size-${gameState.grid.size}`);
+        }
+
+        // Clear only tiles, not cells
+        const existingTiles = gridEl.querySelectorAll(".tile");
+        existingTiles.forEach((t) => t.remove());
+
+        // Ensure grid cells exist (only create once)
+        const cellCount = gridEl.querySelectorAll(".grid-cell").length;
+        if (cellCount === 0) {
+          for (let x = 0; x < gameState.grid.size; x++) {
+            for (let y = 0; y < gameState.grid.size; y++) {
+              const cell = document.createElement("div");
+              cell.className = "grid-cell";
+              gridEl.appendChild(cell);
+            }
+          }
+        }
+
+        // Render tiles
+        gameState.grid.tiles.forEach((tile) => {
+          const tileEl = document.createElement("div");
+          tileEl.className = "tile";
+          if (tile.isNew) tileEl.classList.add("new");
+          if (tile.isMerged) {
+            tileEl.classList.add("merged");
+            // Add glitch effect when tile is merged, ensuring no conflicts
+            setTimeout(() => {
+              if (!tileEl.classList.contains('glitch-effect')) {
+                // Remove any conflicting classes first
+                tileEl.classList.remove('new');
+                tileEl.classList.add('glitch-effect');
+                // Remove the glitch effect class after animation completes
+                setTimeout(() => {
+                  tileEl.classList.remove('glitch-effect');
+                }, 200); // Match the animation duration
+              }
+            }, 30); // Slightly longer delay to ensure the merge animation starts first
+          }
+          if (tile.value >= 1024) tileEl.classList.add("high-value");
+          if (tile.value >= 2048) tileEl.style.animation = "terminal-glitcho 0.5s infinite";
+          if (tile.isLocked) tileEl.classList.add("locked");
+          
+          // Add color class based on tile value
+          tileEl.classList.add(`tile-${tile.value}`);
+
+          const cellSize = 100 / gameState.grid.size;
+          const leftPercent = (tile.x * cellSize).toFixed(1);
+          const topPercent = (tile.y * cellSize).toFixed(1);
+
+          // Адаптивные отступы в зависимости от размера сетки
+          const tilePadding = Math.min(2, 100 / (gameState.grid.size * 8)); // Динамический отступ
+          
+          tileEl.style.left = `calc(${leftPercent}% + ${tilePadding}%)`;
+          tileEl.style.top = `calc(${topPercent}% + ${tilePadding}%)`;
+          tileEl.style.width = `calc(${cellSize}% - ${tilePadding * 2}%)`;
+          tileEl.style.height = `calc(${cellSize}% - ${tilePadding * 2}%)`;
+          
+          // Create ASCII art border based on tile value
+          const borderChar = (tile.value % 2 === 0) ? '=' : '#'; // Alternate border style
+          const valueStr = tile.value.toString();
+          const borderWidth = valueStr.length + 2; // Add padding
+          
+          const topBorder = '+' + borderChar.repeat(borderWidth) + '+';
+          const middleBorder = `| ${valueStr} |`;
+          const bottomBorder = '+' + borderChar.repeat(borderWidth) + '+';
+          
+          // Use a container div for proper ASCII art formatting
+          const contentDiv = document.createElement('div');
+          contentDiv.style.whiteSpace = 'pre';
+          contentDiv.style.fontFamily = 'monospace';
+          contentDiv.style.textAlign = 'center';
+          contentDiv.style.lineHeight = '1';
+          contentDiv.style.fontSize = '0.6em'; // Увеличенный размер текста
+          contentDiv.style.overflow = 'hidden';
+          contentDiv.style.display = 'flex';
+          contentDiv.style.flexDirection = 'column';
+          contentDiv.style.justifyContent = 'center';
+          contentDiv.style.alignItems = 'center';
+          contentDiv.style.height = '100%';
+          contentDiv.style.padding = '0.1em';
+          contentDiv.textContent = `${topBorder}\n${middleBorder}\n${bottomBorder}`;
+          
+          tileEl.appendChild(contentDiv);
+
+          gridEl.appendChild(tileEl);
+        });
+      }
+
+      function renderUI() {
+        const scoreEl = document.getElementById("score");
+        const highestEl = document.getElementById("highest");
+        const movesEl = document.getElementById("moves");
+        const gridPointsEl = document.getElementById("gridPoints");
+        
+        if (scoreEl) scoreEl.textContent = gameState.grid.score;
+        if (highestEl) highestEl.textContent = gameState.grid.highestTile;
+        // Hide moves and grid points since they're not part of classic 2048
+        if (movesEl) movesEl.textContent = "";
+        if (gridPointsEl) gridPointsEl.textContent = "";
+
+        // Don't render perks or curses in classic mode
+        const perksList = document.getElementById("perks-list");
+        if (perksList) {
+          perksList.innerHTML = "<div style='text-align: center; padding: 10px; opacity: 0.6;'>[CLASSIC MODE]</div>";
+        }
+
+        // Hide curses panel in classic mode
+        const cursesPanel = document.getElementById("curses-panel");
+        if (cursesPanel) cursesPanel.style.display = "none";
+        
+        // Show/hide undo button based on history
+        const undoBtn = document.getElementById("btn-undo");
+        if (undoBtn) {
+          if (gameState.history.length > 1) {
+            undoBtn.style.display = "block";
+          } else {
+            undoBtn.style.display = "none";
+          }
+        }
+        
+        // Update game status information
+        const gameStatus = document.getElementById("game-status");
+        const tileCount = document.getElementById("tile-count");
+        const emptyCount = document.getElementById("empty-count");
+        
+        if (gameState.grid.isGameOver) {
+          if (gameStatus) {
+            gameStatus.textContent = "GAME OVER";
+            gameStatus.style.color = "#ff6b6b";
+            gameStatus.style.textShadow = "0 0 5px rgba(255, 107, 107, 0.5)";
+          }
+        } else if (gameState.grid.isWon) {
+          // In Classic Infinite mode, don't show victory
+          if (gameState.currentMode !== 'classic-infinite' && gameState.currentMode !== 'time-attack') {
+            if (gameStatus) {
+              gameStatus.textContent = "VICTORY!";
+              gameStatus.style.color = "#A9F34D";
+              gameStatus.style.textShadow = "0 0 5px rgba(169, 243, 77, 0.7)";
+            }
+          } else {
+            if (gameStatus) {
+              gameStatus.textContent = "ACTIVE";
+              gameStatus.style.color = "#A9F34D";
+              gameStatus.style.textShadow = "none";
+            }
+          }
+        } else {
+          if (gameStatus) {
+            gameStatus.textContent = "ACTIVE";
+            gameStatus.style.color = "#A9F34D";
+            gameStatus.style.textShadow = "none";
+          }
+        }
+        
+        if (tileCount) tileCount.textContent = gameState.grid.tiles.length;
+        if (emptyCount) emptyCount.textContent = 16 - gameState.grid.tiles.length; // 4x4 grid
+
+        renderGrid();
+      }
+
+      function showGameOver() {
+        const overlay = document.getElementById("overlay");
+        document.getElementById("overlay-score").textContent =
+          gameState.grid.score;
+        document.getElementById("terminal-message").textContent = 
+          "GAME OVER - NO MOVES LEFT";
+        document.getElementById("overlay-title").textContent = "[GAME OVER]";
+        overlay.classList.add("active");
+
+        // Update best score
+        gameState.playerProfile.bestScore = Math.max(
+          gameState.playerProfile.bestScore,
+          gameState.grid.score
+        );
+        
+        // Update best score display
+        updateBestScoreDisplay();
+      }
+      
+      function showWin() {
+        // Don't show win screen in infinite modes
+        if (gameState.currentMode === 'classic-infinite' || gameState.currentMode === 'time-attack') {
+          return;
+        }
+        
+        const overlay = document.getElementById("overlay");
+        document.getElementById("overlay-score").textContent =
+          gameState.grid.score;
+        document.getElementById("terminal-message").textContent = 
+          "CONGRATULATIONS! YOU REACHED 2048!";
+        document.getElementById("overlay-title").textContent = "[VICTORY]";
+        overlay.classList.add("active");
+
+        // Update best score
+        gameState.playerProfile.bestScore = Math.max(
+          gameState.playerProfile.bestScore,
+          gameState.grid.score
+        );
+        
+        // Update best score display
+        updateBestScoreDisplay();
+      }
+
+      // ========================================================================
+      // GAME INITIALIZATION
+      // ========================================================================
+
+      function startNewGame() {
+        // Determine grid size based on selected mode and settings
+        let gridSize = 4; // Default to classic 4x4
+        if (gameState.currentModeSettings && gameState.currentModeSettings.gridSize) {
+          gridSize = gameState.currentModeSettings.gridSize;
+        } else if (gameState.currentMode) {
+          // In a full implementation, we would get the grid size from the mode configuration
+          // For now, we'll just use 4x4 as default
+          if (gameState.currentMode === 'ultra-classic') {
+            gridSize = 5;
+          }
+        }
+        
+        // Initialize game state
+        gameState.grid = createNewGrid(gridSize);
+        gameState.history = [JSON.parse(JSON.stringify(gameState.grid))];
+
+        // Reset mode-specific properties
+        gameState.timeAttackActive = false;
+        gameState.timeLeft = null;
+        gameState.dynamicDifficulty = {
+          turboMode: false,
+          overloadMode: false,
+          glitchChanceMode: false
+        };
+        
+        // Initialize mode-specific properties
+        if (gameState.currentMode === 'time-attack') {
+          // Initialize time attack mode properties
+          gameState.timeLeft = 300; // 5 minutes in seconds (can be extended with bonuses)
+          gameState.timeAttackActive = true;
+          gameState.timeBonus = 0; // Additional bonus seconds
+          gameState.highestTileAchieved = 0;
+          gameState.uptime = 0; // Initialize uptime to 0
+          gameState.startTime = Date.now(); // Record start time for uptime calculation
+
+          // Start the time attack timer
+          startTimer();
+
+          // Never win in time attack mode based on reaching 2048
+          gameState.grid.isWon = false;
+        } else if (gameState.currentMode === 'classic-infinite') {
+          // Never win in classic infinite mode based on reaching 2048
+          gameState.grid.isWon = false;
+        } else if (gameState.currentMode === 'endless') {
+          // Never win in endless mode
+          gameState.grid.isWon = false;
+        }
+
+        // Reset game status flags
+        gameState.grid.isWon = false;
+        gameState.grid.isGameOver = false;
+
+        // Hide undo button at start of game
+        const undoBtn = document.getElementById("btn-undo");
+        if (undoBtn) {
+          undoBtn.style.display = "none";
+        }
+
+        renderUI();
+      }
+
+      // ========================================================================
+      // INPUT HANDLING
+      // ========================================================================
+
+      let swipeStart = null;
+      let swipeProcessed = false;
+
+      const gridElement = document.getElementById("grid");
+      if (gridElement) {
+        gridElement.addEventListener("mousedown", (e) => {
+          swipeStart = { x: e.clientX, y: e.clientY };
+          swipeProcessed = false;
+        });
+      }
+
+      document.addEventListener("mousemove", (e) => {
+        if (swipeStart && gameState.grid && !gameState.grid.isGameOver && !swipeProcessed) {
+          const dx = e.clientX - swipeStart.x;
+          const dy = e.clientY - swipeStart.y;
+
+          if (Math.abs(dx) > 50 || Math.abs(dy) > 50) {
+            let direction;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              direction = dx > 0 ? "RIGHT" : "LEFT";
+            } else {
+              direction = dy > 0 ? "DOWN" : "UP";
+            }
+
+            if (!gameState.grid || gameState.grid.isGameOver || gameState.grid.isWon) {
+              swipeProcessed = true;
+              swipeStart = null;
+              return; // Don't process moves if game is over or won
+            }
+            
+            if (move(gameState.grid, direction)) {
+              renderUI();
+            }
+
+            swipeProcessed = true;
+            swipeStart = null;
+          }
+        }
+      });
+
+      document.addEventListener("mouseup", () => {
+        swipeStart = null;
+        swipeProcessed = false;
+      });
+
+      // Keyboard arrow controls
+      document.addEventListener("keydown", (e) => {
+        if (!gameState.grid || gameState.grid.isGameOver) return;
+
+        let direction = null;
+        switch (e.key) {
+          case "ArrowUp":
+            direction = "UP";
+            e.preventDefault();
+            break;
+          case "ArrowDown":
+            direction = "DOWN";
+            e.preventDefault();
+            break;
+          case "ArrowLeft":
+            direction = "LEFT";
+            e.preventDefault();
+            break;
+          case "ArrowRight":
+            direction = "RIGHT";
+            e.preventDefault();
+            break;
+        }
+
+        if (direction) {
+          if (!gameState.grid || gameState.grid.isGameOver || gameState.grid.isWon) {
+            return; // Don't process moves if game is over or won
+          }
+          if (move(gameState.grid, direction)) {
+            renderUI();
+          }
+        }
+      });
+
+      // ========================================================================
+      // BUTTON HANDLERS
+      // ========================================================================
+
+      // Menu buttons
+      const btnStartGame = document.getElementById("btn-start-game");
+      if (btnStartGame) {
+        btnStartGame.addEventListener("click", () => {
+          const menuScreen = document.getElementById("menu-screen");
+          const gameScreen = document.getElementById("game-screen");
+          if (menuScreen && gameScreen) {
+            menuScreen.classList.add("hidden");
+            gameScreen.classList.remove("hidden");
+          }
+          startNewGame();
+        });
+      }
+
+      const btnSelectMode = document.getElementById("btn-select-mode");
+      if (btnSelectMode) {
+        btnSelectMode.addEventListener("click", () => {
+          // Показать меню выбора режима
+          showModeSelectionMenu();
+        });
+      }
+
+      const btnStats = document.getElementById("btn-stats");
+      if (btnStats) {
+        btnStats.addEventListener("click", () => {
+          alert("Best Score: " + gameState.playerProfile.bestScore);
+        });
+      }
+
+      // Game buttons
+      const btnNewGame = document.getElementById("btn-new-game");
+      if (btnNewGame) {
+        btnNewGame.addEventListener("click", () => {
+          startNewGame();
+        });
+      }
+
+      // Button to return to menu
+      const btnMenu = document.getElementById("btn-menu");
+      if (btnMenu) {
+        btnMenu.addEventListener("click", () => {
+          const gameScreen = document.getElementById("game-screen");
+          const menuScreen = document.getElementById("menu-screen");
+          if (gameScreen && menuScreen) {
+            gameScreen.classList.add("hidden");
+            menuScreen.classList.remove("hidden");
+          }
+        });
+      }
+      
+      // Undo button
+      const btnUndo = document.getElementById("btn-undo");
+      if (btnUndo) {
+        btnUndo.addEventListener("click", () => {
+          if (gameState.history.length > 1) {
+            gameState.history.pop(); // Remove current state
+            const prevState = gameState.history[gameState.history.length - 1];
+            gameState.grid = JSON.parse(JSON.stringify(prevState));
+            renderUI();
+          }
+        });
+      }
+
+      const btnOverlayNew = document.getElementById("btn-overlay-new");
+      if (btnOverlayNew) {
+        btnOverlayNew.addEventListener("click", () => {
+          const overlay = document.getElementById("overlay");
+          if (overlay) overlay.classList.remove("active");
+          startNewGame();
+        });
+      }
+
+      const btnOverlayMenu = document.getElementById("btn-overlay-menu");
+      if (btnOverlayMenu) {
+        btnOverlayMenu.addEventListener("click", () => {
+          const overlay = document.getElementById("overlay");
+          const gameScreen = document.getElementById("game-screen");
+          const menuScreen = document.getElementById("menu-screen");
+          if (overlay) overlay.classList.remove("active");
+          if (gameScreen && menuScreen) {
+            gameScreen.classList.add("hidden");
+            menuScreen.classList.remove("hidden");
+            updateBestScoreDisplay();
+          }
+        });
+      }
+
+      // Mode selection modal close button
+      const btnCloseModeModal = document.getElementById("btn-close-mode-modal");
+      if (btnCloseModeModal) {
+        btnCloseModeModal.addEventListener("click", () => {
+          closeModeSelectionModal();
+        });
+      }
+
+      // ========================================================================
+      // INITIALIZATION
+      // ========================================================================
+
+      // Start with menu screen visible
+      document.getElementById("menu-screen").classList.remove("hidden");
+      document.getElementById("game-screen").classList.add("hidden");
+      
+      // Update best score display
+      function updateBestScoreDisplay() {
+        const bestScoreEl = document.getElementById("best-score");
+        if (bestScoreEl) {
+          bestScoreEl.textContent = gameState.playerProfile.bestScore;
+        }
+      }
+      
+      // Update best score when it changes
+      updateBestScoreDisplay();
+      
+      // Function to add message to command line
+      function addCommandMessage(message) {
+        const cmdOutput = document.createElement('div');
+        cmdOutput.className = 'log-entry';
+        cmdOutput.textContent = `> ${message}`;
+        document.getElementById('command-line-output').appendChild(cmdOutput);
+        
+        // Keep only last 10 messages
+        const messages = document.querySelectorAll('#command-line-output .log-entry');
+        if (messages.length > 10) {
+          messages[0].remove();
+        }
+        
+        // Scroll to bottom
+        const outputDiv = document.getElementById('command-line-output');
+        outputDiv.scrollTop = outputDiv.scrollHeight;
+      }
+      
+      // Function to generate random checksum
+      function generateChecksum() {
+        return "0x" + Math.floor(Math.random() * 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+      }
+      
+      // Function to update checksum when needed (e.g. after move)
+      function updateChecksumOnChange() {
+        const checksumEl = document.getElementById('checksum');
+        if (checksumEl) {
+          checksumEl.textContent = generateChecksum();
+        }
+      }
+
+      // Add event listeners to capture game events
+      // Add message when a move is made
+      const originalMove = move;
+      move = function(grid, direction) {
+        const result = originalMove(grid, direction);
+        if (result) { // If move was successful
+          addCommandMessage(`MOVE: ${direction} - Tiles shifted`);
+          updateChecksumOnChange(); // Update checksum after each move
+        }
+        return result;
+      };
+
+      // Add messages for tile merging
+      const originalProcessLine = processLine;
+      processLine = function(grid, index, type, direction) {
+        const originalLength = grid.tiles.length;
+        originalProcessLine(grid, index, type, direction);
+        
+        // Check if any merges occurred by comparing tile counts
+        if (originalLength > grid.tiles.length) {
+          // Get the newly merged tiles (they have isMerged flag set)
+          const newlyMergedTiles = grid.tiles.filter(t => t.isMerged).map(t => t.value);
+          if (newlyMergedTiles.length > 0) {
+            const mergedValue = newlyMergedTiles.reduce((sum, value) => sum + value, 0);
+            addCommandMessage(`MERGE: New value created - ${mergedValue}`);
+            updateChecksumOnChange(); // Update checksum after merge
+            
+            // Handle time bonuses in Time Attack mode
+            if (gameState.timeAttackActive) {
+              handleTimeAttackBonuses(newlyMergedTiles);
+            }
+          }
+        }
+      };
+
+      // Add welcome message when game starts
+      const originalStartNewGame = startNewGame;
+      startNewGame = function() {
+        originalStartNewGame();
+        addCommandMessage('GAME INITIALIZED: New 2048 game started');
+        addCommandMessage('SYSTEM READY: Use arrow keys to play');
+      };
+      
+      // Function to handle time bonuses in Time Attack mode
+      function handleTimeAttackBonuses(createdTiles) {
+        // Handle time bonuses based on individual tile values
+        let totalBonusTime = 0;
+        const bonuses = { '128': 0, '256': 0, '512': 0 }; // Count for each bonus tier
+        
+        // Calculate bonuses for each created tile
+        createdTiles.forEach(tileValue => {
+          if (tileValue >= 512) {
+            const count = Math.floor(tileValue / 512);
+            bonuses['512'] += count;
+            totalBonusTime += count * 60; // 1 minute (60 seconds) per 512 tile
+          } else if (tileValue >= 256) {
+            const count = Math.floor(tileValue / 256);
+            bonuses['256'] += count;
+            totalBonusTime += count * 30; // 30 seconds per 256 tile
+          } else if (tileValue >= 128) {
+            const count = Math.floor(tileValue / 128);
+            bonuses['128'] += count;
+            totalBonusTime += count * 10; // 10 seconds per 128 tile
+          }
+        });
+        
+        // Display bonus messages
+        let bonusMessages = [];
+        
+        if (bonuses['128'] > 0) {
+          bonusMessages.push(`+${bonuses['128'] * 10}s FOR ${bonuses['128']}x128`);
+        }
+        
+        if (bonuses['256'] > 0) {
+          bonusMessages.push(`+${bonuses['256'] * 30}s FOR ${bonuses['256'] * 256}`);
+        }
+        
+        if (bonuses['512'] > 0) {
+          const minutes = Math.floor((bonuses['512'] * 60) / 60);
+          bonusMessages.push(`+${minutes}m FOR ${bonuses['512'] * 512}`);
+        }
+        
+        if (totalBonusTime > 0) {
+          gameState.timeLeft += totalBonusTime;
+          gameState.timeBonus += totalBonusTime;
+          
+          // Add time bonus message
+          addCommandMessage(`TIME BONUS: ${bonusMessages.join(', ')} = +${totalBonusTime}s`);
+          
+          // Update highest tile record if needed
+          const maxCreatedTile = Math.max(...createdTiles);
+          if (maxCreatedTile > gameState.highestTileAchieved) {
+            gameState.highestTileAchieved = maxCreatedTile;
+            addCommandMessage(`[BEST TILE: ${maxCreatedTile}]`);
+          }
+          
+          updateTimerDisplay();
+          
+          // Check for dynamic difficulty changes
+          updateDynamicDifficulty();
+        }
+      }
+      
+      // Function to start the timer for Time Attack mode
+      function startTimer() {
+        if (gameState.timeAttackInterval) {
+          clearInterval(gameState.timeAttackInterval);
+        }
+        
+        // Initialize uptime counter if not already set
+        if (!gameState.startTime) {
+          gameState.startTime = Date.now();
+        }
+        
+        gameState.timeAttackInterval = setInterval(() => {
+          if (gameState.timeLeft > 0) {
+            gameState.timeLeft--;
+            // Update uptime (total game time)
+            gameState.uptime = Math.floor((Date.now() - gameState.startTime) / 1000);
+            updateTimerDisplay();
+            
+            // Check for game over condition
+            if (gameState.timeLeft <= 0) {
+              // Time's up! Game over
+              clearInterval(gameState.timeAttackInterval);
+              gameState.grid.isGameOver = true;
+              setTimeout(showTimeAttackGameOver, 500);
+            }
+          }
+        }, 1000); // Update every second
+      }
+      
+      // Function to update timer display
+      function updateTimerDisplay() {
+        // Update the timer display if in time attack mode
+        if (gameState.timeAttackActive) {
+          const minutes = Math.floor(gameState.timeLeft / 60);
+          const seconds = gameState.timeLeft % 60;
+          const timeStr = `${minutes}:${seconds < 10 ? '0' + seconds : seconds}`;
+          
+          // Update time display in header
+          let timerElement = document.getElementById('timer-display');
+          if (!timerElement) {
+            // Create timer element if it doesn't exist
+            timerElement = document.createElement('div');
+            timerElement.id = 'timer-display';
+            timerElement.className = 'header-item';
+            timerElement.innerHTML = `
+              <span class="header-label">[TIME LEFT]</span>
+              <span class="header-value" id="time-counter">${timeStr}</span>
+            `;
+            
+            // Add to header
+            const headerInfo = document.querySelector('.header-info');
+            if (headerInfo) {
+              headerInfo.appendChild(timerElement);
+            }
+          } else {
+            // Update existing timer
+            const counter = document.getElementById('time-counter');
+            if (counter) {
+              counter.textContent = timeStr;
+            }
+          }
+          
+          // Also update the display for time bonus information
+          updateBonusDisplay();
+        }
+      }
+      
+      // Function to update bonus time display
+      function updateBonusDisplay() {
+        // Update bonus time display if needed
+        let bonusElement = document.getElementById('bonus-display');
+        if (!bonusElement && gameState.timeBonus > 0) {
+          bonusElement = document.createElement('div');
+          bonusElement.id = 'bonus-display';
+          bonusElement.className = 'header-item';
+          bonusElement.innerHTML = `
+            <span class="header-label">[BONUS ADDED]</span>
+            <span class="header-value" id="bonus-counter">+${Math.floor(gameState.timeBonus / 60)}:${(gameState.timeBonus % 60 < 10 ? '0' : '') + (gameState.timeBonus % 60)}</span>
+          `;
+          
+          const headerInfo = document.querySelector('.header-info');
+          if (headerInfo) {
+            headerInfo.appendChild(bonusElement);
+          }
+        } else if (bonusElement && gameState.timeBonus > 0) {
+          const bonusCounter = document.getElementById('bonus-counter');
+          if (bonusCounter) {
+            bonusCounter.textContent = `+${Math.floor(gameState.timeBonus / 60)}:${(gameState.timeBonus % 60 < 10 ? '0' : '') + (gameState.timeBonus % 60)}`;
+          }
+        } else if (bonusElement && gameState.timeBonus === 0) {
+          bonusElement.remove();
+        }
+      }
+      
+      // Function to update dynamic difficulty based on progress
+      function updateDynamicDifficulty() {
+        if (!gameState.timeAttackActive) return;
+        
+        // Update difficulty based on time remaining and highest tile
+        const highestTile = gameState.grid.highestTile;
+        const timeRemaining = gameState.timeLeft;
+        
+        // MODE: TURBO X1.5 - when timer > 8:00 (480 seconds)
+        if (timeRemaining > 480 && !gameState.dynamicDifficulty.turboMode) {
+          gameState.dynamicDifficulty.turboMode = true;
+          addCommandMessage('[MODE: TURBO X1.5] Speed increase activated!');
+        }
+        
+        // MODE: OVERLOAD - when 4096 tile is achieved
+        if (highestTile >= 4096 && !gameState.dynamicDifficulty.overloadMode) {
+          gameState.dynamicDifficulty.overloadMode = true;
+          addCommandMessage('[MODE: OVERLOAD] Higher chance of 4s activated!');
+        }
+        
+        // TEMP: GLITCH CHANCE - when timer > 12:00 (720 seconds)
+        if (timeRemaining > 720 && !gameState.dynamicDifficulty.glitchChanceMode) {
+          gameState.dynamicDifficulty.glitchChanceMode = true;
+          addCommandMessage('[TEMP: GLITCH CHANCE] Glitch tiles may appear!');
+        }
+      }
+      
+      // Function to show Time Attack game over screen
+      function showTimeAttackGameOver() {
+        const overlay = document.getElementById("overlay");
+        document.getElementById("overlay-score").textContent = gameState.grid.score;
+        document.getElementById("terminal-message").textContent = "SYSTEM CRASH: TIME EXPIRED";
+        document.getElementById("overlay-title").textContent = "[SYSTEM CRASH REPORT]";
+        
+        // Calculate final uptime if not already calculated
+        const finalUptime = gameState.uptime || Math.floor((Date.now() - gameState.startTime) / 1000);
+        
+        // Create detailed report like in the requirements
+        const reportDetails = document.createElement('div');
+        reportDetails.className = 'status-line';
+        reportDetails.style.marginTop = '10px';
+        reportDetails.style.fontSize = '14px';
+        reportDetails.innerHTML = `
+          <div><strong>REASON:</strong> TIME OUT</div>
+          <div><strong>FINAL SCORE:</strong> ${gameState.grid.score}</div>
+          <div><strong>MAX TILE ACHIEVED:</strong> ${gameState.highestTileAchieved || gameState.grid.highestTile}</div>
+          <div><strong>UPTIME:</strong> ${Math.floor(finalUptime/60)}:${(finalUptime%60 < 10 ? '0' : '') + (finalUptime)}</div>
+        `;
+        
+        const overlayContent = document.querySelector('#overlay .overlay-content');
+        if (overlayContent) {
+          // Clear previous content
+          overlayContent.innerHTML = '<h2 id="overlay-title">[SYSTEM CRASH REPORT]</h2>';
+          overlayContent.innerHTML += `
+            <p>FINAL SCORE: <span id="overlay-score">${gameState.grid.score}</span></p>
+            <p id="terminal-message">SYSTEM CRASH: TIME EXPIRED</p>
+          `;
+          
+          // Add detailed report
+          overlayContent.appendChild(reportDetails);
+          
+          // Add buttons
+          const buttonsDiv = document.createElement('div');
+          buttonsDiv.className = 'overlay-buttons';
+          buttonsDiv.innerHTML = `
+            <button class="btn" id="btn-overlay-new">[NEW GAME]</button>
+            <button class="btn" id="btn-overlay-menu">[MAIN MENU]</button>
+          `;
+          overlayContent.appendChild(buttonsDiv);
+          
+          // Reattach event listeners to buttons
+          const btnOverlayNew = document.getElementById("btn-overlay-new");
+          if (btnOverlayNew) {
+            btnOverlayNew.addEventListener("click", () => {
+              const overlay = document.getElementById("overlay");
+              if (overlay) overlay.classList.remove("active");
+              startNewGame();
+            });
+          }
+          
+          const btnOverlayMenu = document.getElementById("btn-overlay-menu");
+          if (btnOverlayMenu) {
+            btnOverlayMenu.addEventListener("click", () => {
+              const overlay = document.getElementById("overlay");
+              const gameScreen = document.getElementById("game-screen");
+              const menuScreen = document.getElementById("menu-screen");
+              if (overlay) overlay.classList.remove("active");
+              if (gameScreen && menuScreen) {
+                gameScreen.classList.add("hidden");
+                menuScreen.classList.remove("hidden");
+                updateBestScoreDisplay();
+              }
+            });
+          }
+        }
+        
+        overlay.classList.add("active");
+      }
+      
+      // Function to show mode selection menu
+      function showModeSelectionMenu() {
+        console.log('showModeSelectionMenu called'); // Для отладки
+        // Show the mode selection modal
+        let modal = document.getElementById('mode-selection-modal');
+        console.log('Modal element:', modal); // Для отладки
+        
+        if (!modal) {
+          // Create modal element if it doesn't exist
+          console.log('Creating modal element dynamically');
+          modal = document.createElement('div');
+          modal.id = 'mode-selection-modal';
+          modal.className = 'modal-overlay';
+          modal.style.position = 'fixed';
+          modal.style.top = '0';
+          modal.style.left = '0';
+          modal.style.width = '100%';
+          modal.style.height = '100%';
+          modal.style.backgroundColor = 'rgba(10, 10, 10, 0.95)';
+          modal.style.display = 'none'; // Скрыто по умолчанию
+          modal.style.alignItems = 'center';
+          modal.style.justifyContent = 'center';
+          modal.style.zIndex = '10000';
+          modal.style.border = 'none';
+          modal.style.position = 'relative';
+          
+          const modalContent = document.createElement('div');
+          modalContent.className = 'modal-content';
+          modalContent.style.border = 'none';
+          modalContent.style.padding = '32px';
+          modalContent.style.backgroundColor = '#0a0a0a';
+          modalContent.style.borderRadius = '0';
+          modalContent.style.maxWidth = '600px';
+          modalContent.style.width = '90%';
+          modalContent.style.position = 'relative';
+          
+          // Add border using pseudo-element equivalent
+          modalContent.style.outline = '1px solid #A9F34D';
+          
+          const modalHeader = document.createElement('div');
+          modalHeader.className = 'modal-header';
+          modalHeader.style.display = 'flex';
+          modalHeader.style.justifyContent = 'space-between';
+          modalHeader.style.alignItems = 'center';
+          modalHeader.style.marginBottom = '20px';
+          
+          const headerTitle = document.createElement('h2');
+          headerTitle.textContent = '[SELECT GAME MODE]';
+          headerTitle.style.fontSize = '20px';
+          headerTitle.style.margin = '0';
+          headerTitle.style.textShadow = 'none';
+          
+          const closeBtn = document.createElement('button');
+          closeBtn.className = 'btn';
+          closeBtn.id = 'btn-close-mode-modal';
+          closeBtn.textContent = '[CLOSE]';
+          closeBtn.style.backgroundColor = '#0a0a0a';
+          closeBtn.style.borderColor = '#A9F34D';
+          closeBtn.style.color = '#A9F34D';
+          closeBtn.style.cursor = 'pointer';
+          
+          modalHeader.appendChild(headerTitle);
+          modalHeader.appendChild(closeBtn);
+          
+          const modalBody = document.createElement('div');
+          modalBody.className = 'modal-body';
+          modalBody.id = 'mode-selection-container';
+          modalBody.style.maxHeight = '70vh';
+          modalBody.style.overflowY = 'auto';
+          
+          modalContent.appendChild(modalHeader);
+          modalContent.appendChild(modalBody);
+          modal.appendChild(modalContent);
+          document.body.appendChild(modal);
+          
+          // Also add close button event listener here
+          const modalCloseBtn = modal.querySelector('#btn-close-mode-modal');
+          if (modalCloseBtn) {
+            modalCloseBtn.addEventListener('click', () => {
+              closeModeSelectionModal();
+            });
+          }
+        }
+        
+        if (modal) {
+          // Force modal to be visible with explicit styles 
+          modal.style.display = 'flex';
+          modal.style.visibility = 'visible';
+          modal.style.opacity = '1';
+          modal.style.zIndex = '10000';
+          modal.style.position = 'fixed';
+          // Ensure it's positioned correctly
+          modal.style.top = '0';
+          modal.style.left = '0';
+          modal.style.width = '100%';
+          modal.style.height = '100%';
+          populateModeSelection();
+        } else {
+          console.error('Could not create mode selection modal!');
+        }
+      }
+      
+      // Function to populate the mode selection modal
+      function populateModeSelection() {
+        console.log('populateModeSelection called'); // Для отладки
+        const container = document.getElementById('mode-selection-container');
+        if (!container) {
+          console.error('Mode selection container not found!'); // Для отладки
+          return;
+        }
+        
+        // Clear existing content
+        container.innerHTML = '';
+        
+        // Define game modes according to gameModes.ts
+        const gameModes = {
+          CLASSIC: {
+            id: 'classic',
+            name: 'Classic',
+            description: 'Классический режим 2048: настраиваемый размер сетки, цель - создать плитку 2048',
+            gridSize: 4,
+            targetTile: 2048,
+            specialRules: [],
+            unlocked: true,
+            configurableOptions: ['gridSize']
+          },
+          
+          ULTRA_CLASSIC: {
+            id: 'ultra-classic',
+            name: 'Ultra Classic',
+            description: 'Классический режим с сеткой 5x5',
+            gridSize: 5,
+            targetTile: 2048,
+            specialRules: [],
+            unlocked: true // Making it available for testing
+          },
+          
+          SPEED_RUN: {
+            id: 'speed-run',
+            name: 'Speed Run',
+            description: 'Создайте 2048 как можно быстрее! Ограничение по времени: 3 минуты',
+            gridSize: 4,
+            targetTile: 2048,
+            timeLimit: 180,
+            specialRules: ['time-limit'],
+            unlocked: false
+          },
+          
+          MOVES_LIMIT: {
+            id: 'moves-limit',
+            name: 'Moves Challenge',
+            description: 'Создайте 1024 за 30 ходов или меньше',
+            gridSize: 4,
+            targetTile: 1024,
+            moveLimit: 30,
+            specialRules: ['move-limit'],
+            unlocked: false
+          },
+          
+          REVERSI: {
+            id: 'reversi',
+            name: 'Reversi',
+            description: 'Цель - получить минимально возможное значение на поле',
+            gridSize: 4,
+            targetTile: 2,
+            specialRules: ['reverse-goal'],
+            unlocked: false
+          },
+          
+          FUSION: {
+            id: 'fusion',
+            name: 'Fusion',
+            description: 'Мини-игры появляются каждый N ходов, усложняя игру',
+            gridSize: 4,
+            targetTile: 2048,
+            specialRules: ['mini-games'],
+            unlocked: false
+          },
+          
+          ENDLESS: {
+            id: 'endless',
+            name: 'Endless',
+            description: 'Игра без цели - просто продолжайте объединять плитки как можно дольше',
+            gridSize: 4,
+            targetTile: Infinity,
+            specialRules: ['no-goal'],
+            unlocked: false
+          },
+          
+          TERROR: {
+            id: 'terror',
+            name: 'Terror Mode',
+            description: 'Карта уменьшается с каждым ходом, пока не останется 2x2',
+            gridSize: 8,
+            targetTile: 2048,
+            specialRules: ['shrinking-grid'],
+            unlocked: false
+          },
+          
+          TIME_ATTACK: {
+            id: 'time-attack',
+            name: 'Time Attack',
+            description: 'Бесконечный режим: неограниченные плитки с бонусами времени за высокие значения',
+            gridSize: 4,
+            targetTile: Infinity, // Бесконечный режим
+            specialRules: ['unlimited-tiles', 'time-bonuses', 'dynamic-difficulty'],
+            unlocked: true,
+            configurableOptions: ['gridSize']
+          },
+          
+          CLASSIC_INFINITE: {
+            id: 'classic-infinite',
+            name: 'Classic Infinite',
+            description: 'Классический режим 4x4 без цели - создавайте как можно более высокие плитки',
+            gridSize: 4,
+            targetTile: Infinity, // Бесконечный режим
+            specialRules: ['no-win-condition'],
+            unlocked: true
+          }
+        };
+
+        // Get unlocked modes only
+        const unlockedModes = Object.values(gameModes).filter(mode => mode.unlocked);
+        console.log('Unlocked modes:', unlockedModes); // Для отладки
+
+        // Create mode selection elements for each unlocked mode
+        unlockedModes.forEach(mode => {
+          try {
+            // Create main container
+            const modeDiv = document.createElement('div');
+            modeDiv.className = 'mode-option';
+            
+            // Create panel container
+            const panelDiv = document.createElement('div');
+            panelDiv.className = 'panel';
+            
+            // Create title
+            const titleDiv = document.createElement('div');
+            titleDiv.className = 'panel-title';
+            titleDiv.textContent = '[' + mode.name.toUpperCase() + ']';
+            
+            // Create content container
+            const contentDiv = document.createElement('div');
+            contentDiv.style.padding = '10px';
+            contentDiv.style.fontSize = '14px';
+            contentDiv.style.lineHeight = '1.5';
+            
+            // Add description
+            const descP = document.createElement('p');
+            descP.textContent = mode.description;
+            contentDiv.appendChild(descP);
+            
+            // Add grid and target info
+            const gridP = document.createElement('p');
+            gridP.textContent = 'GRID: ' + mode.gridSize + 'x' + mode.gridSize + ' | TARGET: ' + (mode.targetTile === Infinity ? 'INFINITY' : mode.targetTile);
+            contentDiv.appendChild(gridP);
+            
+            // Add time limit if exists
+            if (mode.timeLimit) {
+              const timeP = document.createElement('p');
+              const minutes = Math.floor(mode.timeLimit/60);
+              const seconds = mode.timeLimit%60 < 10 ? '0' + (mode.timeLimit%60) : mode.timeLimit%60;
+              timeP.textContent = 'TIME LIMIT: ' + minutes + ':' + seconds;
+              contentDiv.appendChild(timeP);
+            }
+            
+            // Add move limit if exists
+            if (mode.moveLimit) {
+              const moveP = document.createElement('p');
+              moveP.textContent = 'MOVE LIMIT: ' + mode.moveLimit;
+              contentDiv.appendChild(moveP);
+            }
+            
+            // Add special rules if exist
+            if (mode.specialRules.length > 0) {
+              const specialP = document.createElement('p');
+              specialP.textContent = 'SPECIAL: ' + mode.specialRules.join(', ');
+              contentDiv.appendChild(specialP);
+            }
+            
+            // Add configurable options if needed
+            if (mode.configurableOptions && mode.configurableOptions.includes('gridSize')) {
+              const configDiv = document.createElement('div');
+              configDiv.style.marginTop = '10px';
+              
+              const label = document.createElement('label');
+              label.setAttribute('for', 'gridSize-' + mode.id);
+              label.textContent = 'Grid Size: ';
+              
+              const select = document.createElement('select');
+              select.id = 'gridSize-' + mode.id;
+              select.className = 'grid-size-select';
+              select.style.backgroundColor = '#000';
+              select.style.color = '#A9F34D';
+              select.style.border = '1px solid #A9F34D';
+              select.style.padding = '5px';
+              select.style.marginLeft = '5px';
+              
+              // Add options
+              const sizes = [4, 5, 6, 8];
+              sizes.forEach(size => {
+                const option = document.createElement('option');
+                option.value = size;
+                option.textContent = size + 'x' + size;
+                if (size === mode.gridSize) {
+                  option.selected = true;
+                }
+                select.appendChild(option);
+              });
+              
+              configDiv.appendChild(label);
+              configDiv.appendChild(select);
+              contentDiv.appendChild(configDiv);
+            }
+            
+            // Add select button
+            const selectBtn = document.createElement('button');
+            selectBtn.className = 'btn mode-select-btn';
+            selectBtn.setAttribute('data-mode', mode.id);
+            selectBtn.textContent = '[SELECT]';
+            
+            // Add all elements to hierarchy
+            panelDiv.appendChild(titleDiv);
+            panelDiv.appendChild(contentDiv);
+            panelDiv.appendChild(selectBtn);
+            modeDiv.appendChild(panelDiv);
+            container.appendChild(modeDiv);
+            
+            // Add event listener for the select button
+            selectBtn.addEventListener('click', () => {
+              // Get selected grid size if available
+              let selectedGridSize = mode.gridSize; // default
+              if (mode.configurableOptions && mode.configurableOptions.includes('gridSize')) {
+                const gridSizeSelect = document.getElementById('gridSize-' + mode.id);
+                if (gridSizeSelect) {
+                  selectedGridSize = parseInt(gridSizeSelect.value);
+                }
+              }
+              
+              // Set current mode
+              gameState.currentMode = mode.id;
+              gameState.currentModeSettings = {
+                gridSize: selectedGridSize,
+                targetTile: mode.targetTile
+              };
+              startNewGame();
+              closeModeSelectionModal();
+            });
+          } catch (e) {
+            console.error('Error creating mode option:', e); // Для отладки
+          }
+        });
+        
+        // If there are no unlocked modes, show a message
+        if (unlockedModes.length === 0) {
+          const noModesDiv = document.createElement('div');
+          noModesDiv.className = 'panel';
+          
+          const titleDiv = document.createElement('div');
+          titleDiv.className = 'panel-title';
+          titleDiv.textContent = '[NO MODES AVAILABLE]';
+          
+          const contentDiv = document.createElement('div');
+          contentDiv.style.padding = '20px';
+          contentDiv.style.textAlign = 'center';
+          contentDiv.textContent = 'No game modes are currently unlocked.';
+          
+          noModesDiv.appendChild(titleDiv);
+          noModesDiv.appendChild(contentDiv);
+          container.appendChild(noModesDiv);
+        }
+      }
+      
+      // Function to close the mode selection modal
+      function closeModeSelectionModal() {
+        const modal = document.getElementById('mode-selection-modal');
+        if (modal) {
+          // Instead of adding class, set display style directly
+          modal.style.display = 'none';
+        }
+      }
+      
+      // Ensure close button works
+      document.addEventListener('click', function(e) {
+        // Handle close button if it's clicked directly
+        if (e.target && e.target.id === 'btn-close-mode-modal') {
+          closeModeSelectionModal();
+        }
+      });
+    </script>
+    
+    <!-- Command Line Interface -->
+    <div class="command-line-output" id="command-line-output">
+      <div class="log-entry">> SYSTEM INITIALIZED: 2048 TERMINAL EDITION</div>
+      <div class="log-entry">> READY TO RECEIVE COMMANDS</div>
+    </div>
+  </body>
+</html>
